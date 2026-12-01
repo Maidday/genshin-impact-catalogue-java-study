@@ -1,12 +1,14 @@
 package maiday.infra.WebAPI;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Objects;
@@ -65,8 +67,34 @@ public abstract class pull {
                     .build();
             progressListener.onPortraitDownloadStarted(name);
             try {
-                HttpResponse<Path> portraitResponse = httpClient.send(portraitRequest, HttpResponse.BodyHandlers.ofFile(portraitPath));
-                portrait = portraitResponse.body();
+                HttpResponse<InputStream> portraitResponse = httpClient.send(
+                        portraitRequest, HttpResponse.BodyHandlers.ofInputStream());
+                if (portraitResponse.statusCode() == 404) {
+                    try (InputStream body = portraitResponse.body()) {
+                        logger.log("No portrait found for " + name);
+                    }
+                    portrait = null;
+                } else if (portraitResponse.statusCode() != 200) {
+                    try (InputStream body = portraitResponse.body()) {
+                        logger.log("HTTP response code: " + portraitResponse.statusCode());
+                        throw new IllegalStateException("HTTP response code: " + portraitResponse.statusCode());
+                    }
+                } else {
+                    long totalBytes = portraitResponse.headers().firstValueAsLong("Content-Length").orElse(-1);
+                    try (InputStream input = portraitResponse.body();
+                            var output = Files.newOutputStream(portraitPath, StandardOpenOption.CREATE,
+                                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                        byte[] buffer = new byte[8192];
+                        long downloadedBytes = 0;
+                        int bytesRead;
+                        while ((bytesRead = input.read(buffer)) != -1) {
+                            output.write(buffer, 0, bytesRead);
+                            downloadedBytes += bytesRead;
+                            progressListener.onPortraitDownloadProgress(downloadedBytes, totalBytes);
+                        }
+                    }
+                    portrait = portraitPath;
+                }
             } finally {
                 progressListener.onPortraitDownloadFinished();
             }

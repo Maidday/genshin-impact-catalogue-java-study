@@ -13,6 +13,7 @@ import maiday.infra.WebAPI.PortraitDownloadListener;
 public class PortraitDownloadProgressWindow implements PortraitDownloadListener {
     private JFrame frame;
     private JLabel message;
+    private JProgressBar progressBar;
 
     @Override
     public void onPortraitDownloadStarted(String characterName) {
@@ -21,6 +22,9 @@ public class PortraitDownloadProgressWindow implements PortraitDownloadListener 
                 createWindow();
             }
             message.setText("Downloading portrait for " + characterName + "...");
+            progressBar.setValue(0);
+            progressBar.setIndeterminate(true);
+            progressBar.setString("Downloading...");
             frame.pack();
             frame.setLocationRelativeTo(null);
             frame.setVisible(true);
@@ -36,12 +40,32 @@ public class PortraitDownloadProgressWindow implements PortraitDownloadListener 
         });
     }
 
+    @Override
+    public void onPortraitDownloadProgress(long downloadedBytes, long totalBytes) {
+        SwingUtilities.invokeLater(() -> {
+            if (progressBar == null) {
+                return;
+            }
+
+            if (totalBytes > 0) {
+                int percentage = (int) Math.min(100, downloadedBytes * 100.0 / totalBytes);
+                progressBar.setIndeterminate(false);
+                progressBar.setValue(percentage);
+                progressBar.setString("Downloading... " + percentage + "%");
+            } else {
+                progressBar.setIndeterminate(true);
+                progressBar.setString("Downloading...");
+            }
+        });
+    }
+
     public void close() {
         SwingUtilities.invokeLater(() -> {
             if (frame != null) {
                 frame.dispose();
                 frame = null;
                 message = null;
+                progressBar = null;
             }
         });
     }
@@ -55,7 +79,7 @@ public class PortraitDownloadProgressWindow implements PortraitDownloadListener 
         message = new JLabel();
         frame.add(message, BorderLayout.NORTH);
 
-        JProgressBar progressBar = new JProgressBar();
+        progressBar = new JProgressBar(0, 100);
         progressBar.setIndeterminate(true);
         progressBar.setStringPainted(true);
         progressBar.setString("Downloading...");

@@ -1,0 +1,5 @@
+data/*
+logs/*
+target/*
+.vscode/*
+temp/
